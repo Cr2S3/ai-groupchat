@@ -1,0 +1,33 @@
+{
+  "lead": {
+    "type": "claude",
+    "name": "Claude",
+    "model": null,
+    "language": "中文",
+    "max_turns_per_step": 40
+  },
+  "executors": [
+    {
+      "type": "codex_appserver",
+      "name": "Codex",
+      "description": "写代码、改文件、运行命令和测试、处理数据",
+      "command": "codex",
+      "model": null,
+      "effort": null,
+      "sandbox": "workspace-write",
+      "approval_policy": "never",
+      "reuse_thread_on_rework": true,
+      "windows_job": "allow_breakaway",
+      "prefer_mxc": true
+    }
+  ],
+  "limits": {
+    "max_rounds": 40,
+    "max_attempts_per_task": 3,
+    "max_parallel": 1,
+    "task_timeout_sec": 1800,
+    "max_lead_cost_usd": 0
+  },
+  "web": { "host": "127.0.0.1", "port": 8765, "max_upload_mb": 256 },
+  "git_checkpoints": true
+}
