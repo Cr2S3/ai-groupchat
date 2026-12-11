@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import ExitStack
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -17,6 +18,41 @@ from run import Board, DEMO_CONFIG, Orchestrator
 
 
 class DiscoveryTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows packaged Codex")
+    def test_registered_app_wins_over_stale_desktop_cache_but_not_a_pinned_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cached = Path(tmp, "OpenAI/Codex/bin/old/codex.exe")
+            package = Path(tmp, "Codex 更新")
+            current = package / "app/resources/codex.exe"
+            for exe in (cached, current):
+                exe.parent.mkdir(parents=True)
+                exe.touch()
+            with mock.patch("os.environ", {"LOCALAPPDATA": tmp}), \
+                    mock.patch("groupchat.agents.codex_appserver.install_locations",
+                               return_value=[Path(tmp, "incomplete"), package]) as query, \
+                    mock.patch("shutil.which", return_value=None) as which:
+                self.assertEqual(find_codex(), str(current))
+                query.assert_called_once_with("OpenAI.Codex")
+                which.return_value = str(cached)
+                self.assertEqual(find_codex("codex.exe"), str(current))
+                query.reset_mock()
+                self.assertEqual(find_codex(str(cached)), str(cached))
+                which.return_value = str(Path(tmp, "npm/codex.cmd"))
+                self.assertEqual(find_codex(), which.return_value)
+                query.assert_not_called()
+
+    @unittest.skipUnless(os.name == "nt", "Windows packaged Codex")
+    def test_package_query_failure_keeps_legacy_install_working(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cached = Path(tmp, "OpenAI/Codex/bin/old/codex.exe")
+            cached.parent.mkdir(parents=True)
+            cached.touch()
+            for error in (OSError(), subprocess.TimeoutExpired("powershell", 10)):
+                with self.subTest(error=error), mock.patch("os.environ", {"LOCALAPPDATA": tmp}), \
+                        mock.patch("shutil.which", return_value=None), \
+                        mock.patch("groupchat.agents.codex_appserver.install_locations", side_effect=error):
+                    self.assertEqual(find_codex(), str(cached))
+
     def test_picks_newest_desktop_app_binary_when_not_on_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             old = Path(tmp, "OpenAI", "Codex", "bin", "aaaa", "codex.exe")
