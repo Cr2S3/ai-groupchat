@@ -14,11 +14,13 @@ import json
 import os
 import signal
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 from .base import ExecResult, Executor
+from ..windows_packages import install_locations
 
 _OUTPUT_TAIL = 3000  # 命令输出在群聊里只显示末尾这么多字符
 
@@ -49,19 +51,29 @@ def windows_executor_env() -> dict[str, str] | None:
 
 
 def find_codex(command: str = "codex") -> str:
-    """找到 codex 可执行文件。
-
-    顺序：配置里写的完整路径 → 系统 PATH → Windows 上 Codex 桌面应用自带的 codex.exe
-    （%LOCALAPPDATA%\\OpenAI\\Codex\\bin\\<版本号>\\codex.exe，应用更新后版本号会变，所以挑最新的那个）。
-    """
+    """优先使用显式路径或 PATH 上的 CLI，桌面版优先查当前注册的应用包。"""
     if os.path.isabs(command) and os.path.isfile(command):
         return command
     found = shutil.which(command)
+    local = os.environ.get("LOCALAPPDATA")
+    legacy = Path(local, "OpenAI", "Codex", "bin") if local else None
+    standard = command.lower() in ("codex", "codex.exe")
+    if found and not (standard and legacy and Path(found).is_relative_to(legacy)):
+        return found
+    if standard and os.name == "nt":
+        # A desktop update can leave an older CLI in AppData with a stale model list.
+        try:
+            roots = install_locations("OpenAI.Codex")
+        except (OSError, subprocess.TimeoutExpired):
+            roots = []
+        for root in roots:
+            exe = root / "app/resources/codex.exe"
+            if exe.is_file():
+                return str(exe)
     if found:
         return found
-    local = os.environ.get("LOCALAPPDATA")
-    if local and command in ("codex", "codex.exe"):
-        candidates = list(Path(local, "OpenAI", "Codex", "bin").glob("*/codex.exe"))
+    if standard and legacy:
+        candidates = [path for path in legacy.glob("*/codex.exe") if path.is_file()]
         if candidates:
             return str(max(candidates, key=lambda p: p.stat().st_mtime))
     raise FileNotFoundError(
@@ -107,7 +119,7 @@ class CodexAppServer(Executor):
         self._catalog.clear()
         self._native_settings = None
         self._active = None
-        exe = find_codex(self.cfg.get("command", "codex"))
+        exe = await asyncio.to_thread(find_codex, self.cfg.get("command", "codex"))
         args = [exe, "app-server", *self.cfg.get("extra_args", [])]
         if sys.platform == "win32" and self.cfg.get("prefer_mxc", False):
             args.extend(["-c", "features.prefer_mxc=true"])
