@@ -8,6 +8,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from .windows_packages import install_locations
+
+
 class WorkspaceError(ValueError):
     """工作区选得不对（例如位于别的 Git 仓库内部）。启动时给一句提示后退出，不打印堆栈。"""
 
@@ -23,19 +26,11 @@ def prepare_git():
              (("ProgramFiles", "Git"), ("LOCALAPPDATA", "Programs/Git")) if os.environ.get(key)]
     candidates = [root / "cmd/git.exe" for root in roots]
     if not any(path.is_file() for path in candidates):
-        shell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
         try:
-            result = subprocess.run(
-                [str(shell), "-NoProfile", "-NonInteractive", "-Command",
-                 "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); "
-                 "Get-AppxPackage -Name 'OpenAI.CodexPrimaryRuntime*' | "
-                 "Sort-Object Version -Descending | Select-Object -ExpandProperty InstallLocation"],
-                capture_output=True, encoding="utf-8", errors="replace", timeout=20)
+            locations = install_locations("OpenAI.CodexPrimaryRuntime*")
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise WorkspaceError("找不到 Git，也无法查询 Codex 自带的 Git。请安装 Git for Windows 后重新打开 PowerShell。") from exc
-        if result.returncode == 0:
-            candidates.extend(Path(line.strip()) / "dependencies/native/git/cmd/git.exe"
-                              for line in result.stdout.splitlines() if line.strip())
+        candidates.extend(root / "dependencies/native/git/cmd/git.exe" for root in locations)
     git = next((path for path in candidates if path.is_file()), None)
     if git is None:
         raise WorkspaceError("当前 PowerShell 找不到 Git。请安装 Git for Windows 后重新打开 PowerShell。")
