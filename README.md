@@ -21,7 +21,7 @@ Claude： 🏁 @你 完成了，图在 figures/monthly.png。
 
 1. **Python 3.10 以上**
 2. **Claude Code**：装好并登录（订阅账号或 `ANTHROPIC_API_KEY` 都可以）。在终端运行 `claude` 能正常对话就行。
-3. **Codex**：装了 Codex 桌面应用就够了，框架会自动找到它自带的 `codex.exe`（在 `AppData\Local\OpenAI\Codex\bin\` 下，应用更新后也能自动找到最新版本）。也可以用 `npm install -g @openai/codex` 装命令行版。两种都需要先登录过一次。
+3. **Codex** 可用 Windows 桌面应用自带的命令行程序，也可以用 `npm install -g @openai/codex` 安装独立命令行版。先登录一次。群聊会自动查找 Windows 当前注册的 Codex 应用，更新桌面应用后重启群聊即可。
 4. **Git 2.31 以上**用于保存检查点和审核差异。Windows 版会优先使用 PATH 上的 Git，也会查找常规安装和 Codex 桌面运行时自带的 Git。
 5. Windows 可直接使用下面的 `Start.cmd`。使用其他系统或自行管理 Python 环境时，在本文件夹运行：
    ```
@@ -40,6 +40,8 @@ Claude 和 Codex 在该目录里读写文件，附件、聊天记录和任务板
 点击群聊顶部的 **项目文件夹**，可以查看和复制完整路径，也可以直接用文件管理器、Claude 或 Codex 打开当前项目。安装过开始菜单快捷方式的用户，还可以单独打开 **群聊项目 - Claude** 或 **群聊项目 - Codex**。即使群聊已关闭，它们也会打开上次选中的项目。`.\Start.cmd --open-in claude` 和 `.\Start.cmd --open-in codex` 提供相同的入口。群聊和独立应用共享磁盘上的文件，各自保留聊天记录。
 
 **模型和思考强度**：点群聊顶部的 **模型**，为 Claude（派单、审核）和 Codex（执行）分别选模型和思考强度，再点保存。强度选项随模型变化。只想调强度时，可以保留默认模型。Claude 从下一次发言、Codex 从下一次执行起使用新设置。项目会在 `.groupchat/models.json` 里记住选择。
+
+Codex 的可选模型和思考强度由本机登录账号的 [App Server 模型列表](https://learn.chatgpt.com/docs/app-server#list-models-modellist) 提供。例如，账号支持 GPT-6.3-Astra（`gpt-6.3-astra`）时，在 **模型 → Codex** 中选中它并保存即可。升级群聊会保留原先的选择。
 
 也可以从 PowerShell 带着任务启动：
 
@@ -96,6 +98,7 @@ groupchat/
   board.py                      任务板（状态、依赖）
   bus.py                        消息总线（SQLite + 实时推送）
   gitops.py                     git 检查点
+  windows_packages.py           查询 Windows 注册的 Codex 应用和运行时
   web.py, static/index.html     群聊网页
   agents/
     base.py                     执行者 / 决策者统一接口
@@ -150,7 +153,7 @@ groupchat/
 
 ## 排错
 
-- **找不到 Codex**：框架会依次查找 `config.json` 里 `command` 写的完整路径、系统 PATH、Codex 桌面应用自带的 `codex.exe`。都找不到时会报错提示；你也可以直接把 `command` 改成 `codex.exe` 的完整路径。
+- **找不到 Codex 或缺少新模型**。先看群聊中“Codex 已连接”显示的路径。手动指定的 `command` 完整路径和 PATH 上的独立 CLI 优先。Windows 自动查找桌面版时会先查当前注册的 `OpenAI.Codex` 应用，再尝试旧的 `%LOCALAPPDATA%\OpenAI\Codex\bin` 缓存。若连接到旧的独立 CLI，请更新该 CLI，或在 `config.json` 里指定新版 `codex.exe` 的完整路径，再关闭服务窗口并重新启动。
 - **核对实际使用的 CLI**：启动握手成功后，群里会显示可执行文件的路径。比较单独运行和框架运行时，请记录同一路径的 `--version`、工作目录、启动环境及沙箱设置。握手成功只证明协议可用；写入任务还需要核对磁盘文件、命令退出状态和输出。
 - **Windows 进程管理**：`windows_job` 设在 `executors[]` 下，与 `sandbox` 独立。默认的 `allow_breakaway` 会清理仍属于作业的进程；明确申请脱离作业的子进程可能继续运行。`strict` 限制作业内子进程主动脱离。`off` 用于诊断，此时框架只能直接结束它启动的根进程。
 
